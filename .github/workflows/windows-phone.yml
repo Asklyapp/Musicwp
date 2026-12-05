@@ -4,8 +4,6 @@ on:
     branches: [main]
     paths: ["WinPhone/**", ".github/workflows/windows-phone.yml"]
   workflow_dispatch:
-permissions:
-  contents: write
 jobs:
   build:
     runs-on: windows-2022
@@ -27,16 +25,15 @@ jobs:
           /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true
           /p:PackageCertificateKeyFile=BlueBerryMusic_Key.pfx /p:PackageCertificatePassword=blueberry
           /p:AppxPackageDir="${{ github.workspace }}\out\" /p:TargetPlatformVersion=10.0.19041.0
-      - name: Pick the one app file
+      - name: Collect
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          $app = Get-ChildItem out -Recurse -Filter "BlueBerryMusic_*.appx" | Where-Object { $_.FullName -notmatch "Dependencies" } | Select-Object -First 1
-          Copy-Item $app.FullName dist\BlueBerryMusic.appx
+          Get-ChildItem out -Recurse -Include *.appx,*.cer | Copy-Item -Destination dist
+          Get-ChildItem out -Recurse -Directory -Filter Dependencies | ForEach-Object { Copy-Item "$($_.FullName)\ARM\*" dist -ErrorAction SilentlyContinue }
+          Copy-Item WinPhone\BlueBerryMusic.cer dist -ErrorAction SilentlyContinue
           Get-ChildItem dist
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: winphone-${{ github.run_number }}
-          name: BlueBerry Music (Windows Phone) build ${{ github.run_number }}
-          files: dist/BlueBerryMusic.appx
+          name: BlueBerryMusic-WinPhone-ARM
+          path: dist

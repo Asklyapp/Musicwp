@@ -91,7 +91,7 @@ namespace BlueBerry
     public static class J
     {
         public static string S(this Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v as string : null; }
-        public static long? L(this Dictionary<string, object> d, string k) { object v; if (d != null && d.TryGetValue(k, out v)) { if (v is long) return (long)v; if (v is double) return (long)(double)v; } return null; }
+        public static long? L(this Dictionary<string, object> d, string k) { object v; if (d != null && d.TryGetValue(k, out v)) { if (v is long) return (long)v; if (v is double) return (long)(double)v; var str = v as string; long parsed; if (str != null && long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed)) return parsed; } return null; }
         public static int? I(this Dictionary<string, object> d, string k) { var l = d.L(k); return l.HasValue ? (int?)l.Value : null; }
         public static double? D(this Dictionary<string, object> d, string k) { object v; if (d != null && d.TryGetValue(k, out v)) { if (v is long) return (double)(long)v; if (v is double) return (double)v; } return null; }
         public static bool? B(this Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v is bool ? (bool?)(bool)v : null; }

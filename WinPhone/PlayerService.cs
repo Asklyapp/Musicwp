@@ -34,7 +34,7 @@ namespace BlueBerry
             mp.CommandManager.NextReceived += (s, e) => { e.Handled = true; var _ = Run(() => Next()); };
             mp.CommandManager.PreviousReceived += (s, e) => { e.Handled = true; var _ = Run(() => Prev()); };
             mp.MediaEnded += (s, e) => { var _ = Run(() => Next()); };
-            mp.MediaFailed += (s, e) => { Error = "This song is unavailable at this moment."; IsLoading = false; var _ = Run(() => { Raise(); }); };
+            mp.MediaFailed += (s, e) => { Error = "Can't play this song (" + e.Error + ": " + e.ErrorMessage + " 0x" + ((uint)e.ExtendedErrorCode.HResult).ToString("X8") + ")"; IsLoading = false; var _ = Run(() => { Raise(); }); };
             mp.PlaybackSession.PlaybackStateChanged += (s, e) => { var _ = Run(() => Raise()); };
         }
         async Task Run(Action a) { if (dispatcher == null) { a(); return; } await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => a()); }

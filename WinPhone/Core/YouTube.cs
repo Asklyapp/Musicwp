@@ -160,6 +160,7 @@ namespace BlueBerry
                     var pick = aac ?? all.Where(f => (f.S("mimeType") ?? "").StartsWith("video/mp4") && (f.S("audioQuality") != null)).FirstOrDefault();
                     if (pick == null) { lastErr = c.Name + ": no mp4 audio"; continue; }
                     long size = pick.L("contentLength") ?? 0;
+                    if (size == 0) { var m = Regex.Match(pick.S("url") ?? "", @"[?&]clen=(\d+)"); if (m.Success) long.TryParse(m.Groups[1].Value, out size); }   // fallback: the URL carries the length too
                     if (size == 0) { lastErr = c.Name + ": no size"; continue; }
                     return new YtStream { Url = pick.S("url"), Size = size, Mime = "audio/mp4", UserAgent = c.UA, VideoId = vid };
                 }
