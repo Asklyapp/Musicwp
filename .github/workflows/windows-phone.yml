@@ -44,4 +44,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "winphone-${{ github.run_number }}" (Get-ChildItem dist -File).FullName --title "BlueBerry Music (Windows phone) build ${{ github.run_number }}" --notes "ARM .appx plus the dependency .appx files and the .cer certificate. Install all of them from the phone's Device Portal."
+          Compress-Archive -Path dist\* -DestinationPath BlueBerryMusic-WinPhone-ARM.zip -Force
+          $files = @((Resolve-Path BlueBerryMusic-WinPhone-ARM.zip).Path) + @((Get-ChildItem dist -File).FullName)
+          gh release create "winphone-${{ github.run_number }}" $files --title "BlueBerry Music (Windows phone) build ${{ github.run_number }}" --notes "BlueBerryMusic-WinPhone-ARM.zip is the whole build in one file. The same files are also attached loose, because the phone's Device Portal installs the .appx files one by one."

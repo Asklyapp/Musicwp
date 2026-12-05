@@ -97,7 +97,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="NowTitle" FontSize="15" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                <TextBlock x:Name="NowSub" FontSize="12" Opacity="0.6" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                <TextBlock x:Name="NowSub" FontSize="11" Opacity="0.7" TextWrapping="Wrap" MaxLines="6" IsTextSelectionEnabled="True"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Content="&#xE892;" FontFamily="Segoe MDL2 Assets" Background="Transparent" Click="Prev_Click" Width="48" Height="48"/>

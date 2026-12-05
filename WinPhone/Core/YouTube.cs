@@ -18,12 +18,13 @@ namespace BlueBerry
         static readonly string[] CleanWords = { "clean", "radio edit", "radio version", "edited", "censored", "clean version" };
         // Client settings copied from yt-dlp. YouTube changes these often; if streaming stops working, update the versions here.
         class Client { public string Name, Version, UA, Make, Model, Os, OsVer; public int Id, Sdk; }
+        // yt-dlp (Dec 2026): ANDROID_VR, ANDROID and IOS now need a PO token for direct audio URLs (403 without it). VISIONOS and IOS_PRODUCER do not.
         static readonly Client[] Clients =
         {
-            new Client { Name = "ANDROID_VR", Version = "1.65.10", Id = 28, Make = "Oculus", Model = "Quest 3", Sdk = 32, Os = "Android", OsVer = "12L", UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" },
-            new Client { Name = "IOS", Version = "21.26.4", Id = 5, Make = "Apple", Model = "iPhone16,2", Os = "iPhone", OsVer = "18.3.2.22D82", UA = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" },
-            new Client { Name = "ANDROID", Version = "21.26.364", Id = 3, Sdk = 30, Os = "Android", OsVer = "11", UA = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip" },
+            new Client { Name = "VISIONOS", Version = "1.02", Id = 101, Make = "Apple", Model = "RealityDevice17,1", Os = "visionOS", OsVer = "26.5.23O471", UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" },
+            new Client { Name = "IOS_PRODUCER", Version = "0.147.945", Id = 92, Make = "Apple", Model = "iPhone16,2", Os = "iPhone", OsVer = "18.3.2.22D82", UA = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" },
         };
+        static string visitor;   // YouTube hands this out in every response; later requests send it back
         const string Desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
         static string Norm(string s) { return Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9 ]+", " "); }
@@ -142,7 +143,7 @@ namespace BlueBerry
         // ---------- stream ----------
         public static async Task<YtStream> Resolve(Track t, CancellationToken ct)
         {
-            string vid = await FindVideoId(t, ct); string lastErr = "no playable format";
+            string vid = await FindVideoId(t, ct); var errs = new List<string>();
             foreach (var c in Clients)
             {
                 try
@@ -150,24 +151,34 @@ namespace BlueBerry
                     var client = new Dictionary<string, object> { { "clientName", c.Name }, { "clientVersion", c.Version }, { "userAgent", c.UA }, { "osName", c.Os }, { "osVersion", c.OsVer }, { "hl", "en" }, { "gl", "US" } };
                     if (c.Make != null) { client["deviceMake"] = c.Make; client["deviceModel"] = c.Model; }
                     if (c.Sdk > 0) client["androidSdkVersion"] = c.Sdk;
-                    var body = new Dictionary<string, object> { { "context", new Dictionary<string, object> { { "client", client } } }, { "videoId", vid }, { "contentCheckOk", true }, { "racyCheckOk", true } };
-                    var data = await Post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, new Dictionary<string, string> { { "User-Agent", c.UA }, { "X-YouTube-Client-Name", c.Id.ToString() }, { "X-YouTube-Client-Version", c.Version } }, ct);
+                    if (visitor != null) client["visitorData"] = visitor;
+                    var body = new Dictionary<string, object> { { "context", new Dictionary<string, object> { { "client", client } } }, { "videoId", vid }, { "contentCheckOk", true }, { "racyCheckOk", true }, { "playbackContext", new Dictionary<string, object> { { "contentPlaybackContext", new Dictionary<string, object> { { "html5Preference", "HTML5_PREF_WANTS" } } } } } };
+                    var hdr = new Dictionary<string, string> { { "User-Agent", c.UA }, { "X-YouTube-Client-Name", c.Id.ToString() }, { "X-YouTube-Client-Version", c.Version }, { "Origin", "https://www.youtube.com" } };
+                    if (visitor != null) hdr["X-Goog-Visitor-Id"] = visitor;
+                    var data = await Post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, hdr, ct);
+                    if (data == null) { errs.Add(c.Name + ": bad response"); continue; }
+                    var rc = data.O("responseContext"); if (rc != null && rc.S("visitorData") != null) visitor = rc.S("visitorData");
                     var ps = data.O("playabilityStatus"); var st = ps != null ? ps.S("status") : null;
-                    if (st != null && st != "OK") { lastErr = c.Name + ": " + st + " " + (ps.S("reason") ?? ""); continue; }
-                    var sd = data.O("streamingData"); if (sd == null) { lastErr = c.Name + ": no streamingData"; continue; }
-                    var all = sd.A("adaptiveFormats").Concat(sd.A("formats")).Where(f => f.S("url") != null && f.L("contentLength").HasValue || f.S("url") != null && f.S("mimeType") != null).ToList();
+                    if (st != null && st != "OK") { errs.Add(c.Name + ": " + st + " " + (ps.S("reason") ?? "")); continue; }
+                    var sd = data.O("streamingData"); if (sd == null) { errs.Add(c.Name + ": no streamingData"); continue; }
+                    var all = sd.A("adaptiveFormats").Concat(sd.A("formats")).Where(f => f.S("url") != null && f.S("mimeType") != null).ToList();
                     var aac = all.Where(f => (f.S("mimeType") ?? "").StartsWith("audio/mp4")).OrderByDescending(f => f.L("bitrate") ?? 0).FirstOrDefault();
                     var pick = aac ?? all.Where(f => (f.S("mimeType") ?? "").StartsWith("video/mp4") && (f.S("audioQuality") != null)).FirstOrDefault();
-                    if (pick == null) { lastErr = c.Name + ": no mp4 audio"; continue; }
+                    if (pick == null) { errs.Add(c.Name + ": no mp4 audio (" + all.Count + " urls, " + sd.A("adaptiveFormats").Count + " adaptive)"); continue; }
                     long size = pick.L("contentLength") ?? 0;
-                    if (size == 0) { var m = Regex.Match(pick.S("url") ?? "", @"[?&]clen=(\d+)"); if (m.Success) long.TryParse(m.Groups[1].Value, out size); }   // fallback: the URL carries the length too
-                    if (size == 0) { lastErr = c.Name + ": no size"; continue; }
+                    if (size == 0) { var m = Regex.Match(pick.S("url") ?? "", @"[?&]clen=(\d+)"); if (m.Success) long.TryParse(m.Groups[1].Value, out size); }
+                    if (size == 0) { errs.Add(c.Name + ": no size"); continue; }
+                    // Make sure YouTube really hands out bytes for this URL (403 = it wants a PO token) before we accept it
+                    var probe = new HttpRequestMessage(HttpMethod.Get, pick.S("url") + "&range=0-1");
+                    probe.Headers.TryAddWithoutValidation("User-Agent", c.UA);
+                    using (var pr = await http.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+                    { if (!pr.IsSuccessStatusCode) { errs.Add(c.Name + ": download refused, HTTP " + (int)pr.StatusCode); continue; } }
                     return new YtStream { Url = pick.S("url"), Size = size, Mime = "audio/mp4", UserAgent = c.UA, VideoId = vid };
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception e) { lastErr = c.Name + ": " + e.Message; }
+                catch (Exception e) { errs.Add(c.Name + ": " + e.Message); }
             }
-            throw new Exception("This song is unavailable at this moment. (" + lastErr + ")");
+            throw new Exception("YouTube refused: " + string.Join(" | ", errs));
         }
     }
 }

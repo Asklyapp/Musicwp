@@ -54,6 +54,15 @@ namespace BlueBerry
             task = Task.Run(() => YouTube.Resolve(t, CancellationToken.None)); pre[t.Id] = task; return task;
         }
 
+        void StartSource(IMediaPlaybackSource src, Track t)
+        {
+            var item = src as MediaPlaybackItem ?? new MediaPlaybackItem((MediaSource)src);
+            var props = item.GetDisplayProperties(); props.Type = MediaPlaybackType.Music; props.MusicProperties.Title = t.Title; props.MusicProperties.Artist = t.Artist; props.MusicProperties.AlbumTitle = t.Album;
+            if (!string.IsNullOrEmpty(t.Cover)) props.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromUri(new Uri(t.Cover));
+            item.ApplyDisplayProperties(props);
+            mp.Source = item; mp.Play();
+        }
+
         async Task Load(int i)
         {
             if (cts != null) cts.Cancel(); var my = new CancellationTokenSource(); cts = my;
@@ -64,19 +73,15 @@ namespace BlueBerry
                 OnlineStore.Remember(t);
                 var info = await Resolved(t);
                 if (my.IsCancellationRequested) return;
-                var src = MediaSource.CreateFromStream(new YtRangeStream(info), info.Mime);
-                var item = new MediaPlaybackItem(src);
-                var props = item.GetDisplayProperties(); props.Type = MediaPlaybackType.Music; props.MusicProperties.Title = t.Title; props.MusicProperties.Artist = t.Artist; props.MusicProperties.AlbumTitle = t.Album;
-                if (!string.IsNullOrEmpty(t.Cover)) props.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromUri(new Uri(t.Cover));
-                item.ApplyDisplayProperties(props);
-                mp.Source = item; mp.Play();
+                StartSource(MediaSource.CreateFromStream(new YtRangeStream(info), info.Mime), t);
                 IsLoading = false; Raise();
                 if (idx + 1 < queue.Count) { var _ = Resolved(queue[idx + 1]); }   // get the next song ready
             }
             catch (Exception e)
             {
                 if (my.IsCancellationRequested) return;
-                pre.Remove(t.Id); IsLoading = false; Error = e.Message; Raise();
+                pre.Remove(t.Id);
+                IsLoading = false; Error = e.Message; Raise();
             }
         }
     }
