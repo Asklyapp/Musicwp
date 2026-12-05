@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.Media;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.UI.Core;
+using Windows.UI.Xaml;
+namespace BlueBerry
+{
+    /// Plays online songs: looks up the stream, plays it through MediaPlayer (lock screen / volume keys work), moves on to the next song.
+    public sealed class PlayerService
+    {
+        public static readonly PlayerService I = new PlayerService();
+        readonly MediaPlayer mp = new MediaPlayer();
+        List<Track> queue = new List<Track>(); int idx = -1; CancellationTokenSource cts;
+        readonly Dictionary<string, Task<YtStream>> pre = new Dictionary<string, Task<YtStream>>();
+        public event Action Changed;
+        public Track Current { get { return idx >= 0 && idx < queue.Count ? queue[idx] : null; } }
+        public bool IsLoading; public string Error;
+        public bool IsPlaying { get { return mp.PlaybackSession.PlaybackState == MediaPlaybackState.Playing || mp.PlaybackSession.PlaybackState == MediaPlaybackState.Buffering; } }
+        public TimeSpan Position { get { return mp.PlaybackSession.Position; } }
+        public TimeSpan Length { get { return mp.PlaybackSession.NaturalDuration; } }
+        CoreDispatcher dispatcher;
+
+        PlayerService() { }
+        public void Init(CoreDispatcher d)
+        {
+            dispatcher = d;
+            mp.AudioCategory = MediaPlayerAudioCategory.Media;
+            mp.CommandManager.NextBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+            mp.CommandManager.PreviousBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+            mp.CommandManager.NextReceived += (s, e) => { e.Handled = true; var _ = Run(() => Next()); };
+            mp.CommandManager.PreviousReceived += (s, e) => { e.Handled = true; var _ = Run(() => Prev()); };
+            mp.MediaEnded += (s, e) => { var _ = Run(() => Next()); };
+            mp.MediaFailed += (s, e) => { Error = "This song is unavailable at this moment."; IsLoading = false; var _ = Run(() => { Raise(); }); };
+            mp.PlaybackSession.PlaybackStateChanged += (s, e) => { var _ = Run(() => Raise()); };
+        }
+        async Task Run(Action a) { if (dispatcher == null) { a(); return; } await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => a()); }
+        void Raise() { var c = Changed; if (c != null) c(); }
+
+        public void PlayList(List<Track> list, int index) { queue = new List<Track>(list); var _ = Load(index); }
+        public void PlayNext(Track t) { if (idx < 0) { queue = new List<Track> { t }; var _ = Load(0); } else { queue.Insert(idx + 1, t); Raise(); } }
+        public void Toggle() { if (IsPlaying) mp.Pause(); else if (mp.Source != null) mp.Play(); else if (Current != null) { var _ = Load(idx); } }
+        public void Next() { if (idx + 1 < queue.Count) { var _ = Load(idx + 1); } else { mp.Pause(); Raise(); } }
+        public void Prev() { if (mp.PlaybackSession.Position.TotalSeconds > 4 || idx == 0) mp.PlaybackSession.Position = TimeSpan.Zero; else { var _ = Load(idx - 1); } }
+        public void Seek(double seconds) { mp.PlaybackSession.Position = TimeSpan.FromSeconds(seconds); }
+
+        Task<YtStream> Resolved(Track t)
+        {
+            Task<YtStream> task;
+            if (pre.TryGetValue(t.Id, out task) && !(task.IsFaulted || task.IsCanceled)) return task;
+            task = Task.Run(() => YouTube.Resolve(t, CancellationToken.None)); pre[t.Id] = task; return task;
+        }
+
+        async Task Load(int i)
+        {
+            if (cts != null) cts.Cancel(); var my = new CancellationTokenSource(); cts = my;
+            idx = i; var t = Current; if (t == null) return;
+            IsLoading = true; Error = null; mp.Pause(); Raise();
+            try
+            {
+                OnlineStore.Remember(t);
+                var info = await Resolved(t);
+                if (my.IsCancellationRequested) return;
+                var src = MediaSource.CreateFromStream(new YtRangeStream(info), info.Mime);
+                var item = new MediaPlaybackItem(src);
+                var props = item.GetDisplayProperties(); props.Type = MediaPlaybackType.Music; props.MusicProperties.Title = t.Title; props.MusicProperties.Artist = t.Artist; props.MusicProperties.AlbumTitle = t.Album;
+                if (!string.IsNullOrEmpty(t.Cover)) props.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromUri(new Uri(t.Cover));
+                item.ApplyDisplayProperties(props);
+                mp.Source = item; mp.Play();
+                IsLoading = false; Raise();
+                if (idx + 1 < queue.Count) { var _ = Resolved(queue[idx + 1]); }   // get the next song ready
+            }
+            catch (Exception e)
+            {
+                if (my.IsCancellationRequested) return;
+                pre.Remove(t.Id); IsLoading = false; Error = e.Message; Raise();
+            }
+        }
+    }
+}

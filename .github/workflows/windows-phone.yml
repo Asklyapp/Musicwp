@@ -1,0 +1,39 @@
+name: Build Windows 10 Mobile (ARM .appx)
+on:
+  push:
+    branches: [main]
+    paths: ["WinPhone/**", ".github/workflows/windows-phone.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Self-signed certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=BlueBerryMusic" -KeyUsage DigitalSignature -FriendlyName "BlueBerry" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pw = ConvertTo-SecureString -String "blueberry" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath WinPhone\BlueBerryMusic_Key.pfx -Password $pw
+          Export-Certificate -Cert $cert -FilePath WinPhone\BlueBerryMusic.cer
+      - name: Restore
+        run: msbuild WinPhone\BlueBerryMusic.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+      - name: Build ARM appx
+        run: >
+          msbuild WinPhone\BlueBerryMusic.csproj /p:Configuration=Release /p:Platform=ARM
+          /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true
+          /p:PackageCertificateKeyFile=BlueBerryMusic_Key.pfx /p:PackageCertificatePassword=blueberry
+          /p:AppxPackageDir="${{ github.workspace }}\out\" /p:TargetPlatformVersion=10.0.19041.0
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Get-ChildItem out -Recurse -Include *.appx,*.cer | Copy-Item -Destination dist
+          Get-ChildItem out -Recurse -Directory -Filter Dependencies | ForEach-Object { Copy-Item "$($_.FullName)\ARM\*" dist -ErrorAction SilentlyContinue }
+          Copy-Item WinPhone\BlueBerryMusic.cer dist -ErrorAction SilentlyContinue
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueBerryMusic-WinPhone-ARM
+          path: dist
