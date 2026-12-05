@@ -1,4 +1,4 @@
 # BlueBerry Music for Windows 10 Mobile
-Copy `WinPhone/` and `.github/workflows/windows-phone.yml` into the repo root, push to `main`, then Actions -> "Build Windows 10 Mobile" -> download `BlueBerryMusic-WinPhone-ARM`.
-Install: phone Settings -> Update & security -> For developers -> Developer mode + Device discovery, then in the phone's Device Portal (browser, https://<phone-ip>) -> Apps -> Install: pick the `.appx`, tick "Allow me to select optional packages" and add the dependency `.appx` files from the same download.
+Copy `WinPhone/` and `.github/workflows/windows-phone.yml` into the repo root and push to `main` (or run the workflow manually). Each build creates a GitHub Release.
+Install: GitHub -> Releases -> download BlueBerryMusic.appx (the only file). Phone: Settings -> Update & security -> For developers -> Developer mode + Device discovery, then Device Portal (https://<phone-ip>) -> Apps -> Install -> choose BlueBerryMusic.appx -> Go.
 Included: sign in / sign up, playlist sync (same Supabase RPCs as the iOS app), search / charts (Deezer), streaming (YouTube audio). Not included: Automix, lyrics, YouTube age sign-in, realtime push (it syncs on open / resume / opening a playlist).
