@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: ["WinPhone/**", ".github/workflows/windows-phone.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-2022
@@ -37,3 +39,9 @@ jobs:
         with:
           name: BlueBerryMusic-WinPhone-ARM
           path: dist
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "winphone-${{ github.run_number }}" (Get-ChildItem dist -File).FullName --title "BlueBerry Music (Windows phone) build ${{ github.run_number }}" --notes "ARM .appx plus the dependency .appx files and the .cer certificate. Install all of them from the phone's Device Portal."
