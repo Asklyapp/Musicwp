@@ -74,7 +74,7 @@ namespace BlueBerry
                     int want = (int)Math.Min(Block, w.Frames - done), got = ReadFully(fs, buf, want * w.BlockAlign) / w.BlockAlign;
                     if (got <= 0) break;
                     if (w.Channels > 1) { Decode(buf, got, w, tmp, right, 0); for (int i = 0; i < got; i++) mono[done + i] = 0.5f * (tmp[i] + right[i]); }   // mono = average of the first two channels
-                    else { Decode(buf, got, w, tmp, null, 0); Array.Copy(tmp, 0, mono, done, got); }
+                    else { Decode(buf, got, w, tmp, null, 0); Array.Copy(tmp, 0, mono, (int)done, got); }
                     done += got;
                 }
             }
