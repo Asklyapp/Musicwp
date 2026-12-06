@@ -42,6 +42,7 @@ namespace BlueBerry
             Window.Current.VisibilityChanged += (s, e) => { if (e.Visible && SyncEngine.I.IsActive) { var _ = SyncEngine.I.SyncNow(); } };
             Loaded += async (s, e) =>
             {
+                settingMix = true; MixToggle.IsOn = PlayerService.MixEnabled; settingMix = false;
                 RefreshAccount(); RefreshPlaylists();
                 if (SyncEngine.I.IsActive) { var _ = SyncEngine.I.SyncNow(); }
                 try { var c = await Deezer.Chart(); homeTracks = c.Songs; HomeList.ItemsSource = c.Songs.Select(t => ItemVM.Of(t)).ToList(); }
@@ -228,13 +229,15 @@ namespace BlueBerry
         {
             var _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
             {
-                var p = PlayerService.I; var t = p.Current;
+                var p = PlayerService.I; var t = p.Current; MixLine.Text = p.MixStatus ?? "";
                 MiniPlayer.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible; if (t == null) return;
-                NowTitle.Text = t.Title; NowSub.Text = p.Error ?? (p.IsLoading ? "Loading\u2026" : t.Artist);
+                NowTitle.Text = t.Title; NowSub.Text = p.Error ?? (p.IsLoading ? "Loading\u2026" : t.Artist + (string.IsNullOrEmpty(p.MixStatus) ? "" : "\n" + p.MixStatus));
                 PlayBtn.Content = p.IsPlaying ? "\uE769" : "\uE768";
             });
         }
-        void UpdateProgress() { var p = PlayerService.I; if (p.Current != null && p.Length.TotalSeconds > 0) NowProgress.Value = p.Position.TotalSeconds / p.Length.TotalSeconds; else NowProgress.Value = 0; }
+        void UpdateProgress() { var p = PlayerService.I; p.Tick(); if (p.Current != null && p.Length.TotalSeconds > 0) NowProgress.Value = p.Position.TotalSeconds / p.Length.TotalSeconds; else NowProgress.Value = 0; }
+        void MixToggle_Toggled(object sender, RoutedEventArgs e) { if (!settingMix) PlayerService.MixEnabled = MixToggle.IsOn; }
+        bool settingMix;
         void Play_Click(object sender, RoutedEventArgs e) { PlayerService.I.Toggle(); }
         void Next_Click(object sender, RoutedEventArgs e) { PlayerService.I.Next(); }
         void Prev_Click(object sender, RoutedEventArgs e) { PlayerService.I.Prev(); }

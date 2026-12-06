@@ -56,6 +56,8 @@
     <Compile Include="UwpPlatform.cs" />
     <Compile Include="YtRangeStream.cs" />
     <Compile Include="PlayerService.cs" />
+    <Compile Include="PlayerService.Mix.cs" />
+    <Compile Include="Mix\*.cs" />
     <Compile Include="Core\*.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Properties\BlueBerryMusic.rd.xml" />
@@ -63,6 +65,8 @@
   <ItemGroup>
     <AppxManifest Include="Package.appxmanifest"><SubType>Designer</SubType></AppxManifest>
     <Content Include="Assets\*.png" />
+    <Content Include="AutomixCore.dll" Condition="Exists('AutomixCore.dll')" />
+    <Content Include="Assets\MadmomBeats.bin" Condition="Exists('Assets\MadmomBeats.bin')" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></ApplicationDefinition>

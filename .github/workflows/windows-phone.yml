@@ -2,15 +2,42 @@ name: Build Windows 10 Mobile (ARM .appx)
 on:
   push:
     branches: [main]
-    paths: ["WinPhone/**", ".github/workflows/windows-phone.yml"]
+    paths: ["WinPhone/**", ".github/workflows/windows-phone.yml", "LocalTunes/AutomixCore/**", "ThirdParty/rubberband/**", "ThirdParty/signalsmith/**", "Models/MadmomBeats.bin"]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  native:
+    # The Automix engine (C++) compiled for the phone's ARM chip. If this job fails the app is still built, just without Automix.
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build AutomixCore.dll (ARM)
+        run: |
+          T=20261202
+          curl -sSL -o llvm-mingw.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/$T/llvm-mingw-$T-ucrt-ubuntu-22.04-x86_64.tar.xz
+          tar -xf llvm-mingw.tar.xz
+          sh WinPhone/Native/build.sh "$PWD/llvm-mingw-$T-ucrt-ubuntu-22.04-x86_64" armv7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: automixcore-arm
+          path: WinPhone/Native/out/armv7/AutomixCore.dll
   build:
+    needs: native
+    if: ${{ !cancelled() }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Add the Automix engine and its beat model
+        shell: pwsh
+        run: |
+          if (Test-Path Models\MadmomBeats.bin) { Copy-Item Models\MadmomBeats.bin WinPhone\Assets\MadmomBeats.bin }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: automixcore-arm
+          path: WinPhone
       - uses: microsoft/setup-msbuild@v2
       - name: Self-signed certificate
         shell: pwsh

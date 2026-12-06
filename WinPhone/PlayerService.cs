@@ -10,7 +10,7 @@ using Windows.UI.Xaml;
 namespace BlueBerry
 {
     /// Plays online songs: looks up the stream, plays it through MediaPlayer (lock screen / volume keys work), moves on to the next song.
-    public sealed class PlayerService
+    public sealed partial class PlayerService
     {
         public static readonly PlayerService I = new PlayerService();
         readonly MediaPlayer mp = new MediaPlayer();
@@ -20,8 +20,8 @@ namespace BlueBerry
         public Track Current { get { return idx >= 0 && idx < queue.Count ? queue[idx] : null; } }
         public bool IsLoading; public string Error;
         public bool IsPlaying { get { return mp.PlaybackSession.PlaybackState == MediaPlaybackState.Playing || mp.PlaybackSession.PlaybackState == MediaPlaybackState.Buffering; } }
-        public TimeSpan Position { get { return mp.PlaybackSession.Position; } }
-        public TimeSpan Length { get { return mp.PlaybackSession.NaturalDuration; } }
+        public TimeSpan Position { get { return MixOn ? TimeSpan.FromSeconds(MixPosition()) : mp.PlaybackSession.Position; } }
+        public TimeSpan Length { get { return MixOn ? TimeSpan.FromSeconds(MixLength()) : mp.PlaybackSession.NaturalDuration; } }
         CoreDispatcher dispatcher;
 
         PlayerService() { }
@@ -41,11 +41,11 @@ namespace BlueBerry
         void Raise() { var c = Changed; if (c != null) c(); }
 
         public void PlayList(List<Track> list, int index) { queue = new List<Track>(list); var _ = Load(index); }
-        public void PlayNext(Track t) { if (idx < 0) { queue = new List<Track> { t }; var _ = Load(0); } else { queue.Insert(idx + 1, t); Raise(); } }
+        public void PlayNext(Track t) { if (idx < 0) { queue = new List<Track> { t }; var _ = Load(0); } else { queue.Insert(idx + 1, t); MixTrimAhead(); Raise(); } }
         public void Toggle() { if (IsPlaying) mp.Pause(); else if (mp.Source != null) mp.Play(); else if (Current != null) { var _ = Load(idx); } }
         public void Next() { if (idx + 1 < queue.Count) { var _ = Load(idx + 1); } else { mp.Pause(); Raise(); } }
-        public void Prev() { if (mp.PlaybackSession.Position.TotalSeconds > 4 || idx == 0) mp.PlaybackSession.Position = TimeSpan.Zero; else { var _ = Load(idx - 1); } }
-        public void Seek(double seconds) { mp.PlaybackSession.Position = TimeSpan.FromSeconds(seconds); }
+        public void Prev() { if (Position.TotalSeconds > 4 || idx == 0) { if (MixOn) MixSeek(0); else mp.PlaybackSession.Position = TimeSpan.Zero; } else { var _ = Load(idx - 1); } }
+        public void Seek(double seconds) { if (MixOn) MixSeek(seconds); else mp.PlaybackSession.Position = TimeSpan.FromSeconds(seconds); }
 
         Task<YtStream> Resolved(Track t)
         {
@@ -66,7 +66,7 @@ namespace BlueBerry
         async Task Load(int i)
         {
             if (cts != null) cts.Cancel(); var my = new CancellationTokenSource(); cts = my;
-            idx = i; var t = Current; if (t == null) return;
+            MixReset(); idx = i; var t = Current; if (t == null) return;
             IsLoading = true; Error = null; mp.Pause(); Raise();
             try
             {
@@ -76,6 +76,7 @@ namespace BlueBerry
                 StartSource(MediaSource.CreateFromStream(new YtRangeStream(info), info.Mime), t);
                 IsLoading = false; Raise();
                 if (idx + 1 < queue.Count) { var _ = Resolved(queue[idx + 1]); }   // get the next song ready
+                var __ = MixBegin(i, mixSession);                                 // Automix: decode this song and prepare the mix into the next one
             }
             catch (Exception e)
             {

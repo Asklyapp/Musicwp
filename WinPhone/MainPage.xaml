@@ -62,6 +62,8 @@
             <PivotItem Header="Account">
                 <ScrollViewer>
                     <StackPanel>
+                        <ToggleSwitch x:Name="MixToggle" Header="Automix (beat-matched transitions)" Toggled="MixToggle_Toggled"/>
+                        <TextBlock x:Name="MixLine" Opacity="0.7" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14" IsTextSelectionEnabled="True"/>
                         <StackPanel x:Name="SignedOutPanel">
                             <TextBlock Text="Sign in to sync your playlists" FontSize="18" Margin="0,0,0,10"/>
                             <TextBox x:Name="EmailBox" PlaceholderText="Email" InputScope="EmailSmtpAddress" Margin="0,0,0,8"/>
